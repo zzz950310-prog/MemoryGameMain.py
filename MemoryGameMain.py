@@ -3,364 +3,64 @@ import tkinter as tk
 from tkinter import messagebox
 import random
 import time
-
-####################################
-# Card 類別
-# 繼承 Button
-####################################
-
-class Card(tk.Button):
-
-    def __init__(self,
-                 master,
-                 value,
-                 game,
-                 **kwargs):
-
-        super().__init__(
-            master,
-            width=8,
-            height=4,
-            font=("Arial",16),
-            command=self.click_card,
-            **kwargs
-        )
-
-        self.value=value
-        self.game=game
-
-        self.is_flipped=False
-        self.is_matched=False
-
-        self.show_back()
-
-
-    ##############################
-
-    def show_back(self):
-
-        if not self.is_matched:
-
-            self.config(
-                text="❓",
-                state="normal"
-            )
-
-            self.is_flipped=False
-
-
-    ##############################
-
-    def show_front(self):
-
-        self.config(
-            text=self.value
-        )
-
-        self.is_flipped=True
-
-
-    ##############################
-
-    def clear_card(self):
-
-        self.config(
-            text="",
-            state="disabled",
-            bg="lightgray"
-        )
-
-        self.is_matched=True
-
-
-    ##############################
-
-    def click_card(self):
-
-        self.game.select_card(self)
-
-
-
-####################################
-# Game
-####################################
+# 這裡成功引入你剛剛寫好的 card.py 裡面的 Card 類別
+from card import Card
 
 class MemoryGame:
-
-    def __init__(self,root):
-
-        self.root=root
-
-        self.root.title(
-            "翻牌記憶遊戲"
-        )
-
-        self.root.geometry(
-            "700x700"
-        )
-
-        ########################
-
-        self.first_card=None
-        self.second_card=None
-
-        self.lock=False
-
-        self.start_time=time.time()
-
-        ########################
-        # 上方資訊
-        ########################
-
-        top_frame=tk.Frame(root)
-
-        top_frame.pack()
-
-        self.time_label=tk.Label(
-            top_frame,
-            text="時間:0 秒",
-            font=("Arial",16)
-        )
-
-        self.time_label.pack()
-
-        ########################
-        # 卡片區
-        ########################
-
-        self.frame=tk.Frame(root)
-
-        self.frame.pack()
-
-        self.create_cards()
-
-        self.update_timer()
-
-
-    ################################
-
-    def create_cards(self):
-
-        cards=[
-            "A","2","3","4",
-            "5","6","7","8",
-            "9","10","J","Q"
-        ]
-
-        cards=cards*2
-
-        random.shuffle(cards)
-
-        self.card_list=[]
-
-        index=0
-
-        for r in range(4):
-
-            for c in range(6):
-
-                card=Card(
-                    self.frame,
-                    cards[index],
-                    self
-                )
-
-                card.grid(
-                    row=r,
-                    column=c,
-                    padx=5,
-                    pady=5
-                )
-
-                self.card_list.append(
-                    card
-                )
-
-                index+=1
-
-
-    ################################
-    # 點牌
-    ################################
-
-    def select_card(self,card):
-
-        if self.lock:
-            return
-
-        if card.is_flipped:
-            return
-
-        if card.is_matched:
-            return
-
-
-        card.show_front()
-
-
-        ########################
-
-        if self.first_card is None:
-
-            self.first_card=card
-
-            return
-
-
-        ########################
-
-        self.second_card=card
-
-        self.lock=True
+    def __init__(self, root):
+        self.root = root
+        self.root.title("記憶力遊戲")
         
-        # 強制更新畫面，確保第二張牌的文字能即時顯示出來
-        self.root.update_idletasks() 
+        self.values = list(range(1, 9)) * 2
+        random.shuffle(self.values)
+        
+        self.cards = []
+        self.flipped_cards = []
+        self.start_time = time.time()
+        
+        self.create_widgets()
 
-        # 將原本太久的 3 秒等待縮短為 1 秒，遊戲感更流暢
-        self.root.after(
-            1000, 
-            self.check_match
-        )
+    def create_widgets(self):
+        for i in range(4):
+            for j in range(4):
+                val = self.values[i * 4 + j]
+                card = Card(self.root, value=val, game=self)
+                card.grid(row=i, column=j, padx=5, pady=5)
+                self.cards.append(card)
 
+    def flip_card(self, card):
+        if card.is_flipped or card.is_matched or len(self.flipped_cards) >= 2:
+            return
 
-    ################################
-    # 檢查配對
-    ################################
+        card.config(text=str(card.value), bg="white")
+        card.is_flipped = True
+        self.flipped_cards.append(card)
+
+        if len(self.flipped_cards) == 2:
+            self.root.after(500, self.check_match)
 
     def check_match(self):
-
-        if (
-            self.first_card.value
-            ==
-            self.second_card.value
-        ):
-
-            self.first_card.clear_card()
-
-            self.second_card.clear_card()
-
+        card1, card2 = self.flipped_cards
+        if card1.value == card2.value:
+            card1.is_matched = True
+            card2.is_matched = True
+            card1.config(bg="lightgreen")
+            card2.config(bg="lightgreen")
         else:
+            card1.config(text="?", bg="lightgray")
+            card2.config(text="?", bg="lightgray")
+            card1.is_flipped = False
+            card2.is_flipped = False
+            
+        self.flipped_cards = []
+        self.check_game_over()
 
-            self.first_card.show_back()
+    def check_game_over(self):
+        if all(card.is_matched for card in self.cards):
+            elapsed_time = round(time.time() - self.start_time, 1)
+            messagebox.showinfo("恭喜通關！", f"你成功配對了所有卡片！\n總共耗時：{elapsed_time} 秒")
 
-            self.second_card.show_back()
-
-
-        self.first_card=None
-
-        self.second_card=None
-
-        self.lock=False
-
-        self.check_game_finish()
-
-
-    ################################
-    # 是否過關
-    ################################
-
-    def check_game_finish(self):
-
-        finished=True
-
-        for card in self.card_list:
-
-            if not card.is_matched:
-
-                finished=False
-                break
-
-
-        if finished:
-
-            elapsed=int(
-                time.time()
-                -self.start_time
-            )
-
-            result=messagebox.askyesno(
-                "遊戲完成",
-                f"恭喜過關！\n"
-                f"花費:{elapsed}秒\n"
-                f"重新開始?"
-            )
-
-            if result:
-
-                self.restart()
-
-            else:
-
-                self.root.destroy()
-
-
-    ################################
-    # 計時器
-    ################################
-
-    def update_timer(self):
-
-        # 避免關閉視窗時背景計時器拋出錯誤
-        if not self.root.winfo_exists():
-            return
-
-        elapsed=int(
-            time.time()
-            -self.start_time
-        )
-
-        self.time_label.config(
-            text=f"時間:{elapsed} 秒"
-        )
-
-        if not self.is_finished():
-
-            self.root.after(
-                1000,
-                self.update_timer
-            )
-
-
-    ################################
-
-    def is_finished(self):
-
-        for card in self.card_list:
-
-            if not card.is_matched:
-
-                return False
-
-        return True
-
-
-    ################################
-    # 重置遊戲
-    ################################
-
-    def restart(self):
-
-        self.frame.destroy()
-
-        self.frame=tk.Frame(
-            self.root
-        )
-
-        self.frame.pack()
-
-        self.start_time=time.time()
-
-        self.first_card=None
-        self.second_card=None
-        self.lock=False
-
-        self.create_cards()
-
-
-####################################
-
-root=tk.Tk()
-
-game=MemoryGame(root)
-
-root.mainloop()
+if __name__ == "__main__":
+    root = tk.Tk()
+    game = MemoryGame(root)
+    root.mainloop()
